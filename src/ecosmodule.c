@@ -464,6 +464,13 @@ static PyObject *csolve(PyObject* self, PyObject *args, PyObject *kwargs)
           PyObject *qi = PyList_GetItem(socObj, i);
           if( (PyInt_Check(qi) && ((q[i] = (idxint) PyInt_AsLong(qi)) > 0)) ||
               (PyLong_Check(qi) && ((q[i] = PyLong_AsLong(qi)) > 0)) ) {
+              if (q[i] > m - numConicVariables) {
+                PyErr_SetString(PyExc_ValueError, "Number of rows of G does not match dims.l+sum(dims.q)+dims.e");
+                free(q);
+                Py_DECREF(Gx_arr); Py_DECREF(Gi_arr); Py_DECREF(Gp_arr);
+                Py_DECREF(c_arr); Py_DECREF(h_arr);
+                return NULL;
+              }
               numConicVariables += q[i];
           } else {
             PyErr_SetString(PyExc_TypeError, "dims['q'] ought to be a list of positive integers");
@@ -488,6 +495,13 @@ static PyObject *csolve(PyObject* self, PyObject *args, PyObject *kwargs)
   if(expObj) {
     if ( (PyInt_Check(expObj) && ((e = (idxint) PyInt_AsLong(expObj)) >= 0)) ||
          (PyLong_Check(expObj) && ((e = PyLong_AsLong(expObj)) >= 0)) ){
+        if (e > (m - numConicVariables) / 3) {
+          PyErr_SetString(PyExc_ValueError, "Number of rows of G does not match dims.l+sum(dims.q)+dims.e");
+          if(q) free(q);
+          Py_DECREF(Gx_arr); Py_DECREF(Gi_arr); Py_DECREF(Gp_arr);
+          Py_DECREF(c_arr); Py_DECREF(h_arr);
+          return NULL;
+        }
         numConicVariables += 3*e;
     } else {
       PyErr_SetString(PyExc_TypeError, "dims['e'] ought to be a nonnegative integer");
@@ -608,6 +622,35 @@ static PyObject *csolve(PyObject* self, PyObject *args, PyObject *kwargs)
       if (Ai_arr) Py_DECREF(Ai_arr);
       if (Ap_arr) Py_DECREF(Ap_arr);
       return NULL;
+  }
+
+  for (i = 0; i < PyArray_DIM(Gi_arr, 0); ++i) {
+    if (Gir[i] < 0 || Gir[i] >= m) {
+      PyErr_SetString(PyExc_ValueError, "Gi entries must be in range [0,m-1]");
+      if (q) free(q);
+      Py_DECREF(Gx_arr); Py_DECREF(Gi_arr); Py_DECREF(Gp_arr);
+      Py_DECREF(c_arr); Py_DECREF(h_arr);
+      if (b_arr) Py_DECREF(b_arr);
+      if (Ax_arr) Py_DECREF(Ax_arr);
+      if (Ai_arr) Py_DECREF(Ai_arr);
+      if (Ap_arr) Py_DECREF(Ap_arr);
+      return NULL;
+    }
+  }
+  if (Ai_arr) {
+    for (i = 0; i < PyArray_DIM(Ai_arr, 0); ++i) {
+      if (Air[i] < 0 || Air[i] >= p) {
+        PyErr_SetString(PyExc_ValueError, "Ai entries must be in range [0,p-1]");
+        if (q) free(q);
+        Py_DECREF(Gx_arr); Py_DECREF(Gi_arr); Py_DECREF(Gp_arr);
+        Py_DECREF(c_arr); Py_DECREF(h_arr);
+        if (b_arr) Py_DECREF(b_arr);
+        if (Ax_arr) Py_DECREF(Ax_arr);
+        Py_DECREF(Ai_arr);
+        if (Ap_arr) Py_DECREF(Ap_arr);
+        return NULL;
+      }
+    }
   }
 
   if (num_bool > 0 || num_int > 0){
